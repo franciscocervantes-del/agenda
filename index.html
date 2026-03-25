@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agenda Parroquial Juvenil ✨</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#ff85a2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="https://via.placeholder.com/192/ff85a2/ffffff?text=AJ">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&family=Shadows+Into+Light&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { 
+            --primary: #ff85a2; --secondary: #70d6ff; --accent: #ffd166; 
+            --bg-panel: #ffffff; --text: #444; --bg-default: #fef9f9;
+        }
+        
+        body { 
+            font-family: 'Montserrat', sans-serif; background-color: var(--bg-default); 
+            margin: 0; padding: 20px; color: var(--text); transition: background-color 0.5s ease; 
+        }
+        
+        .header { 
+            background: var(--bg-panel); padding: 20px; border-radius: 25px; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05); width: 100%; max-width: 900px; 
+            text-align: center; margin: 0 auto 20px auto; border-bottom: 5px solid var(--primary); 
+            display: flex; align-items: center; justify-content: space-around; gap: 15px; flex-wrap: wrap;
+        }
+
+        .jesus-img-container {
+            width: 100px; height: 100px; border-radius: 50%; overflow: hidden;
+            border: 4px solid var(--primary); background: #eee;
+        }
+        
+        #jesus-daily-img { width: 100%; height: 100%; object-fit: cover; }
+
+        #reloj { font-size: 2rem; font-weight: bold; color: var(--primary); margin: 0; }
+        #frase-catolica { font-family: 'Shadows Into Light', cursive; font-size: 1.1rem; color: #666; }
+
+        .oracion-container {
+            background: white; max-width: 900px; margin: 20px auto; padding: 20px;
+            border-radius: 20px; border-left: 8px solid var(--secondary);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); cursor: pointer; text-align: center;
+        }
+
+        .calendar-grid { 
+            display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; 
+            width: 100%; max-width: 1100px; margin: 0 auto; 
+        }
+
+        .day-card { 
+            background: var(--bg-panel); min-height: 100px; border-radius: 15px; 
+            padding: 10px; border: 2px solid transparent; cursor: pointer; transition: 0.3s;
+        }
+        .day-card.hoy { border: 2px solid var(--primary); background: #fff0f3; }
+
+        .toolbar { display: flex; gap: 10px; margin-bottom: 20px; justify-content: center; flex-wrap: wrap; }
+        button { padding: 10px 15px; border: none; border-radius: 50px; cursor: pointer; font-weight: bold; background: white; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        
+        #offline-toast { 
+            display: none; position: fixed; bottom: 20px; left: 50%; 
+            transform: translateX(-50%); background: #444; color: white; 
+            padding: 10px 20px; border-radius: 50px; z-index: 1000; 
+        }
+
+        @media (max-width: 600px) { .calendar-grid { grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+
+    <div id="offline-toast">Modo Offline Activo 🌐</div>
+
+    <div class="header">
+        <div class="jesus-img-container">
+            <img id="jesus-daily-img" src="https://images.unsplash.com/photo-1544810620-804b46c0c291?w=200" alt="Jesús">
+        </div>
+        <div>
+            <p id="reloj">00:00:00</p>
+            <p id="frase-catolica">"Todo lo puedo en Cristo"</p>
+        </div>
+    </div>
+
+    <div class="oracion-container" onclick="cambiarOracion()">
+        <small style="color: var(--primary);">Toca para otra oración ✨</small>
+        <h3 id="oracion-titulo">Oración</h3>
+        <p id="oracion-texto">Cargando...</p>
+    </div>
+
+    <div class="toolbar">
+        <button onclick="exportData()">💾 Respaldar</button>
+        <button onclick="importData()">📂 Importar</button>
+    </div>
+
+    <div id="calendar" class="calendar-grid"></div>
+
+    <script>
+        const oraciones = [
+            { titulo: "Al Despertar ☀️", texto: "Señor, en tus manos pongo este día. Guía mis pasos." },
+            { titulo: "Antes de Estudiar 📚", texto: "Espíritu Santo, ilumina mi mente para aprender." },
+            { titulo: "Gratitud ✨", texto: "Gracias Padre por lo vivido hoy. En ti descanso." }
+        ];
+
+        let events = JSON.parse(localStorage.getItem('parroquia_data')) || {};
+        let oracionIndex = 0;
+
+        function init() {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js');
+            }
+            cambiarOracion();
+            render();
+            setInterval(() => document.getElementById('reloj').innerText = new Date().toLocaleTimeString(), 1000);
+            
+            window.addEventListener('offline', () => document.getElementById('offline-toast').style.display = 'block');
+            window.addEventListener('online', () => document.getElementById('offline-toast').style.display = 'none');
+        }
+
+        function cambiarOracion() {
+            const o = oraciones[oracionIndex];
+            document.getElementById('oracion-titulo').innerText = o.titulo;
+            document.getElementById('oracion-texto').innerText = `"${o.texto}"`;
+            oracionIndex = (oracionIndex + 1) % oraciones.length;
+        }
+
+        function render() {
+            const container = document.getElementById('calendar');
+            container.innerHTML = '';
+            const now = new Date();
+            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+            for(let i = 1; i <= lastDay; i++) {
+                const key = `${now.getFullYear()}-${now.getMonth()}-${i}`;
+                const card = document.createElement('div');
+                card.className = 'day-card' + (i === now.getDate() ? ' hoy' : '');
+                card.innerHTML = `<h4>${i}</h4>`;
+                
+                if(events[key]) {
+                    events[key].forEach(ev => {
+                        card.innerHTML += `<div style="font-size:0.7rem; background:var(--accent); margin-top:2px; padding:2px; border-radius:4px;">${ev}</div>`;
+                    });
+                }
+
+                card.onclick = () => {
+                    const val = prompt("Nueva actividad:");
+                    if(val) {
+                        if(!events[key]) events[key] = [];
+                        events[key].push(val);
+                        localStorage.setItem('parroquia_data', JSON.stringify(events));
+                        render();
+                    }
+                };
+                container.appendChild(card);
+            }
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(events));
+            const a = document.createElement('a'); a.href = dataStr; a.download = "respaldo.json"; a.click();
+        }
+
+        function importData() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.onchange = e => {
+                const reader = new FileReader();
+                reader.onload = re => {
+                    events = JSON.parse(re.target.result);
+                    localStorage.setItem('parroquia_data', JSON.stringify(events));
+                    render();
+                };
+                reader.readAsText(e.target.files[0]);
+            };
+            input.click();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
